@@ -1,0 +1,423 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+    <title>Minecraft Vault · Google Authentication</title>
+    
+    <!-- Tailwind CSS + Pixel Perfection -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=VT323&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+
+    <!-- Firebase SDK (modular, latest) -->
+    <script type="module">
+        // --------------------------------------------------------------
+        // 🔧 REAL FIREBASE CONFIGURATION (Provided by user)
+        // --------------------------------------------------------------
+        const firebaseConfig = {
+            apiKey: "AIzaSyAhmTh1ZqDunCCHiX5myF1BRYEltyBdG0A",
+            authDomain: "acexlib.firebaseapp.com",
+            projectId: "acexlib",
+            storageBucket: "acexlib.firebasestorage.app",
+            messagingSenderId: "371345891956",
+            appId: "1:371345891956:web:c8ab04d64443a0c22e2721",
+            measurementId: "G-P8L7DWYRPC"
+        };
+        
+        // Import Firebase modules
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
+        import { getAuth, signInWithPopup, GoogleAuthProvider, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
+        
+        // Initialize Firebase
+        const app = initializeApp(firebaseConfig);
+        const auth = getAuth(app);
+        const provider = new GoogleAuthProvider();
+        console.log("✅ Firebase initialized – Google Auth ready");
+        
+        // DOM elements
+        const authView = document.getElementById('auth-view');
+        const downloadView = document.getElementById('download-view');
+        const loginBtn = document.getElementById('google-login-btn');
+        const btnText = document.getElementById('btn-text');
+        const btnSpinner = document.getElementById('btn-spinner');
+        const logoutBtn = document.getElementById('logout-btn');
+        const userAvatarImg = document.getElementById('user-avatar-real');
+        const userDisplaySpan = document.getElementById('user-display-name');
+        const welcomeMsgSpan = document.getElementById('welcome-message');
+        const fallbackPixel = document.getElementById('fallback-pixel-icon');
+        
+        // File URL (exactly as required)
+        const ZIP_FILE_URL = "https://files.catbox.moe/rr4rkq.zip";
+        
+        // Helper: show status message inside auth view
+        function setAuthStatusMessage(msg, isError = false) {
+            const statusDiv = document.getElementById('auth-status-message');
+            if (statusDiv) {
+                statusDiv.textContent = msg;
+                statusDiv.style.color = isError ? "#ffaa66" : "#aaffaa";
+                statusDiv.style.textShadow = "1px 1px 0 #222";
+                setTimeout(() => {
+                    if (statusDiv.textContent === msg) {
+                        statusDiv.textContent = "✨ Click Google button to enter ✨";
+                        statusDiv.style.color = "#ddcc88";
+                    }
+                }, 4000);
+            }
+        }
+        
+        // UI Transition: show auth view or download view
+        function showAuthView() {
+            if (!downloadView.classList.contains('hidden')) {
+                downloadView.classList.replace('opacity-100', 'opacity-0');
+                downloadView.classList.replace('scale-100', 'scale-95');
+                setTimeout(() => {
+                    downloadView.classList.add('hidden');
+                    authView.classList.remove('hidden');
+                    void authView.offsetWidth;
+                    authView.classList.replace('opacity-0', 'opacity-100');
+                    authView.classList.replace('scale-95', 'scale-100');
+                }, 350);
+            } else {
+                authView.classList.remove('hidden');
+                authView.classList.replace('opacity-0', 'opacity-100');
+                authView.classList.replace('scale-95', 'scale-100');
+                downloadView.classList.add('hidden');
+            }
+            // reset login button state if needed
+            if (loginBtn) {
+                loginBtn.disabled = false;
+                btnText.textContent = "Sign in with Google";
+                btnSpinner.classList.add('hidden');
+                loginBtn.classList.remove('cursor-not-allowed', 'opacity-90');
+            }
+        }
+        
+        function showDownloadView(user) {
+            if (!user) return;
+            // Update user info
+            const displayName = user.displayName || user.email || "Miner";
+            const photoURL = user.photoURL;
+            if (userAvatarImg) {
+                if (photoURL) {
+                    userAvatarImg.src = photoURL;
+                    userAvatarImg.classList.remove('hidden');
+                    if (fallbackPixel) fallbackPixel.style.display = 'none';
+                } else {
+                    userAvatarImg.classList.add('hidden');
+                    if (fallbackPixel) fallbackPixel.style.display = 'flex';
+                }
+            }
+            if (userDisplaySpan) userDisplaySpan.textContent = displayName;
+            if (welcomeMsgSpan) welcomeMsgSpan.innerHTML = `⚔️ Welcome back, ${displayName.split(' ')[0]}! ⚔️`;
+            
+            // Animate transition to download view
+            if (!authView.classList.contains('hidden')) {
+                authView.classList.replace('opacity-100', 'opacity-0');
+                authView.classList.replace('scale-100', 'scale-95');
+                setTimeout(() => {
+                    authView.classList.add('hidden');
+                    downloadView.classList.remove('hidden');
+                    void downloadView.offsetWidth;
+                    downloadView.classList.replace('opacity-0', 'opacity-100');
+                    downloadView.classList.replace('scale-95', 'scale-100');
+                }, 350);
+            } else {
+                downloadView.classList.remove('hidden');
+                downloadView.classList.replace('opacity-0', 'opacity-100');
+                downloadView.classList.replace('scale-95', 'scale-100');
+            }
+        }
+        
+        // Google Sign-In handler
+        async function handleGoogleSignIn() {
+            // Disable button & show spinner
+            loginBtn.disabled = true;
+            btnText.textContent = "Opening portal...";
+            btnSpinner.classList.remove('hidden');
+            loginBtn.classList.add('cursor-not-allowed', 'opacity-90');
+            
+            try {
+                const result = await signInWithPopup(auth, provider);
+                const user = result.user;
+                console.log("Signed in:", user.email);
+                setAuthStatusMessage(`✅ Welcome, ${user.displayName || user.email}! Download unlocked.`);
+                // UI will transition via onAuthStateChanged
+            } catch (error) {
+                console.error("Sign-in error:", error);
+                let friendlyMsg = "Sign-in failed: ";
+                if (error.code === 'auth/popup-blocked') friendlyMsg += "Popup blocked. Allow popups for this site.";
+                else if (error.code === 'auth/unauthorized-domain') friendlyMsg += "Domain not authorized in Firebase Console → add your domain.";
+                else friendlyMsg += error.message;
+                setAuthStatusMessage(friendlyMsg, true);
+                // reset button
+                loginBtn.disabled = false;
+                btnText.textContent = "Sign in with Google";
+                btnSpinner.classList.add('hidden');
+                loginBtn.classList.remove('cursor-not-allowed', 'opacity-90');
+            }
+        }
+        
+        // Sign Out
+        async function handleSignOut() {
+            try {
+                await signOut(auth);
+                setAuthStatusMessage("🔒 Signed out. Come back soon!", false);
+            } catch (err) {
+                console.error(err);
+                setAuthStatusMessage("Error signing out", true);
+            }
+        }
+        
+        // Download handler: opens the zip file (download starts automatically)
+        function triggerDownload() {
+            // Additional check if user is still signed in
+            if (!auth.currentUser) {
+                alert("Session expired. Please sign in again.");
+                return;
+            }
+            // Open in new tab (most reliable for cross-origin zip)
+            window.open(ZIP_FILE_URL, '_blank');
+            // Toast feedback
+            const toast = document.createElement('div');
+            toast.textContent = "📦 Download started! Check your browser.";
+            toast.className = "fixed bottom-20 left-1/2 transform -translate-x-1/2 bg-black/80 text-green-300 px-6 py-2 rounded-full text-xl z-50 border-2 border-green-500 font-mono";
+            document.body.appendChild(toast);
+            setTimeout(() => toast.remove(), 2500);
+        }
+        
+        // Attach event listeners
+        if (loginBtn) loginBtn.addEventListener('click', handleGoogleSignIn);
+        if (logoutBtn) logoutBtn.addEventListener('click', handleSignOut);
+        
+        // Ensure download button works
+        const downloadActionBtn = document.getElementById('real-download-btn');
+        if (downloadActionBtn) {
+            downloadActionBtn.addEventListener('click', triggerDownload);
+        } else {
+            // fallback: find any button inside download-view
+            document.addEventListener('click', (e) => {
+                if (e.target.closest('#download-view .mc-btn')) {
+                    triggerDownload();
+                }
+            });
+        }
+        
+        // Monitor Firebase Auth state
+        onAuthStateChanged(auth, (user) => {
+            if (user) {
+                showDownloadView(user);
+            } else {
+                showAuthView();
+            }
+        });
+        
+        // initial status message
+        const statusDiv = document.getElementById('auth-status-message');
+        if (statusDiv) statusDiv.textContent = "✨ Click Google button to enter ✨";
+    </script>
+
+    <style>
+        /* Base styles & typography (preserve original pixel style) */
+        :root {
+            --mc-ui-bg: #c6c6c6;
+            --mc-border-light: #ffffff;
+            --mc-border-dark: #555555;
+            --mc-text-shadow: #3f3f3f;
+        }
+
+        body {
+            font-family: 'VT323', monospace;
+            -webkit-font-smoothing: none;
+            image-rendering: pixelated;
+        }
+
+        .mc-text {
+            color: #ffffff;
+            text-shadow: 3px 3px 0px var(--mc-text-shadow);
+        }
+        
+        .mc-text-dark {
+            color: #333333;
+            text-shadow: 1px 1px 0px rgba(255,255,255,0.5);
+        }
+
+        .mc-title-yellow {
+            color: #FFFF55;
+            text-shadow: 3px 3px 0px #3F3F15;
+        }
+
+        .mc-panel {
+            background-color: var(--mc-ui-bg);
+            border: 4px solid #000000;
+            box-shadow: 
+                inset 4px 4px 0px 0px var(--mc-border-light),
+                inset -4px -4px 0px 0px var(--mc-border-dark);
+            position: relative;
+        }
+
+        .mc-btn {
+            background-color: var(--mc-ui-bg);
+            border: 2px solid #000000;
+            box-shadow: 
+                inset 3px 3px 0px 0px var(--mc-border-light),
+                inset -3px -3px 0px 0px var(--mc-border-dark);
+            color: #333333;
+            transition: all 0.1s ease-in-out;
+            cursor: pointer;
+            text-transform: uppercase;
+        }
+
+        .mc-btn:hover {
+            background-color: #92e882;
+            box-shadow: 
+                inset 3px 3px 0px 0px #c5ffb8,
+                inset -3px -3px 0px 0px #508e42;
+            color: #111;
+        }
+
+        .mc-btn:active {
+            box-shadow: 
+                inset 3px 3px 0px 0px var(--mc-border-dark),
+                inset -3px -3px 0px 0px var(--mc-border-light);
+            transform: translateY(2px);
+        }
+
+        .google-btn {
+            font-family: 'Inter', sans-serif;
+            -webkit-font-smoothing: antialiased;
+        }
+
+        @keyframes float {
+            0% { transform: translateY(0px); }
+            50% { transform: translateY(-10px); }
+            100% { transform: translateY(0px); }
+        }
+
+        .animate-float {
+            animation: float 4s ease-in-out infinite;
+        }
+
+        .bg-shader {
+            background-image: url('https://picsum.photos/1920/1080?nature,forest');
+            background-size: cover;
+            background-position: center;
+            filter: blur(8px) brightness(0.6);
+            transform: scale(1.05);
+        }
+
+        .view-transition {
+            transition: opacity 0.4s ease, transform 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
+        }
+
+        .pixel-avatar {
+            border: 3px solid #2d1b11;
+            box-shadow: inset 0 0 0 2px #b97f4b, 0 4px 0 #2a1e14;
+            object-fit: cover;
+            background: #8b5a2b;
+        }
+    </style>
+</head>
+<body class="min-h-screen w-full relative overflow-hidden flex items-center justify-center selection:bg-green-500 selection:text-white">
+
+    <!-- Background Layer (Shader look) -->
+    <div class="absolute inset-0 z-0 bg-shader"></div>
+    <div class="absolute inset-0 z-0 bg-black/30"></div>
+
+    <!-- Main Container -->
+    <main class="relative z-10 w-full max-w-2xl px-4 animate-float">
+        
+        <!-- VIEW 1: Authentication Panel (Google Sign-in) -->
+        <div id="auth-view" class="mc-panel w-full p-8 md:p-12 flex flex-col items-center text-center view-transition opacity-100 scale-100">
+            <h1 class="mc-title-yellow text-5xl md:text-6xl mb-2 tracking-wide">⛏️ RESOURCE PORTAL</h1>
+            <p class="mc-text-dark text-2xl mb-6">Sign in with Google • Access Server Files</p>
+
+            <!-- Google Sign-In Button (authentic style) -->
+            <button id="google-login-btn" class="google-btn bg-white hover:bg-gray-50 text-gray-700 font-medium py-3 px-6 rounded shadow-lg flex items-center gap-4 transition-all duration-200 border border-gray-200 hover:shadow-xl transform hover:-translate-y-0.5 w-full max-w-sm justify-center group">
+                <svg class="w-6 h-6 transition-transform group-hover:scale-110" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+                    <path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" fill="#4285F4"/>
+                    <path d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" fill="#34A853"/>
+                    <path d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z" fill="#FBBC05"/>
+                    <path d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" fill="#EA4335"/>
+                </svg>
+                <span id="btn-text">Sign in with Google</span>
+                <svg id="btn-spinner" class="animate-spin hidden w-5 h-5 text-gray-500 ml-2" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                    <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                    <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                </svg>
+            </button>
+            
+            <!-- Status message -->
+            <div id="auth-status-message" class="mt-6 text-xl mc-text-dark opacity-80 bg-black/20 p-2 rounded"></div>
+            <p class="mt-4 text-lg mc-text-dark opacity-70 border-t border-black/20 pt-4">🔐 Requires server whitelist (Google Auth)</p>
+        </div>
+
+        <!-- VIEW 2: Download Zone (visible after real Google login) -->
+        <div id="download-view" class="mc-panel w-full p-8 md:p-12 flex flex-col items-center text-center hidden view-transition opacity-0 scale-95">
+            
+            <!-- Real user avatar & info -->
+            <div class="flex flex-col items-center mb-4">
+                <img id="user-avatar-real" class="w-20 h-20 rounded-full pixel-avatar hidden" alt="avatar">
+                <div id="fallback-pixel-icon" class="w-20 h-20 mc-panel flex items-center justify-center text-3xl bg-[#8b5a2b] border-4 border-black">👤</div>
+                <span id="user-display-name" class="mc-text text-2xl mt-3 bg-black/30 px-4 py-1 rounded-full">Player</span>
+            </div>
+
+            <h2 class="mc-text text-4xl text-green-400 mb-1">✅ AUTHENTICATED</h2>
+            <p id="welcome-message" class="mc-text-dark text-2xl mb-6">Welcome back, Adventurer. Files ready.</p>
+
+            <!-- Download Button (real) -->
+            <button id="real-download-btn" class="mc-btn w-full max-w-sm py-4 px-6 text-3xl text-center flex items-center justify-center gap-4 mb-6 group">
+                <svg class="w-8 h-8" viewBox="0 0 24 24" fill="currentColor" style="image-rendering: pixelated;">
+                    <path d="M11 2v9H8l4 5 4-5h-3V2h-2zm-6 16v2h14v-2H5z"/>
+                </svg>
+                DOWNLOAD MODPACK
+            </button>
+
+            <!-- File details -->
+            <div class="bg-black/10 border-2 border-black/20 p-4 w-full max-w-sm text-left">
+                <p class="mc-text-dark text-lg mb-1">📁 File: <span class="text-gray-800 font-mono">rr4rkq.zip</span></p>
+                <p class="mc-text-dark text-lg mb-1">🔗 Source: <span class="text-gray-800">secure vault</span></p>
+                <p class="mc-text-dark text-lg">⚡ Status: <span class="text-green-700 font-bold">Authorized user</span></p>
+            </div>
+            
+            <button id="logout-btn" class="mt-8 text-xl mc-text hover:text-red-400 transition-colors cursor-pointer bg-transparent border-none underline">🔓 Sign Out</button>
+        </div>
+    </main>
+
+    <!-- Bottom action bar (minecraft inventory style) -->
+    <div class="fixed bottom-0 w-full h-12 bg-black/60 border-t-4 border-black/80 flex items-center justify-center z-10 backdrop-blur-sm">
+        <div class="flex gap-1">
+            <script>
+                for(let i=0; i<9; i++) {
+                    document.write(`
+                        <div class="w-10 h-10 border-2 border-[#555] bg-[#8b8b8b] shadow-[inset_2px_2px_0px_rgba(255,255,255,0.4),inset_-2px_-2px_0px_rgba(0,0,0,0.4)] opacity-50"></div>
+                    `);
+                }
+            </script>
+        </div>
+    </div>
+
+    <script type="text/javascript">
+        // handle avatar display and fallback
+        (function() {
+            const realAvatar = document.getElementById('user-avatar-real');
+            const fallbackDiv = document.getElementById('fallback-pixel-icon');
+            if (realAvatar && fallbackDiv) {
+                realAvatar.onload = () => {
+                    fallbackDiv.style.display = 'none';
+                    realAvatar.classList.remove('hidden');
+                };
+                realAvatar.onerror = () => {
+                    fallbackDiv.style.display = 'flex';
+                    realAvatar.classList.add('hidden');
+                };
+                // initial state (hidden until user logs in)
+                fallbackDiv.style.display = 'flex';
+            }
+        })();
+    </script>
+</body>
+</html>
